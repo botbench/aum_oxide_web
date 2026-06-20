@@ -2,6 +2,8 @@
 
 Browser-based converter for [AUM](https://kymatica.com/apps/aum) `.aum_midimap` files to [OXI One](https://oxiinstruments.com) `.oxiindef` instrument definitions. Runs entirely offline — no data leaves the device.
 
+**Live app:** [https://botbench.github.io/aum_oxide_web/](https://botbench.github.io/aum_oxide_web/)
+
 ---
 
 ## Docker
