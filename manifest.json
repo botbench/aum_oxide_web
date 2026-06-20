@@ -1,0 +1,20 @@
+{
+  "name": "AUM → OXI One Converter",
+  "short_name": "AUM→OXI",
+  "description": "Convert AUM MIDI map files to OXI One instrument definitions",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0b0b14",
+  "theme_color": "#0b0b14",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": ["music", "productivity", "utilities"]
+}

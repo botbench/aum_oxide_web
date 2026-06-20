@@ -1,0 +1,14 @@
+{
+  "name": "aum-oxide-web",
+  "version": "1.0.0",
+  "description": "Browser-based AUM .aum_midimap to OXI One .oxiindef converter",
+  "private": true,
+  "scripts": {
+    "preinstall": "node scripts/check-module-age.js",
+    "start": "serve . --listen 3000",
+    "dev": "serve . --listen 3000"
+  },
+  "devDependencies": {
+    "serve": "14.2.6"
+  }
+}

@@ -1,0 +1,9 @@
+.git
+.gitignore
+.npmrc
+.vscode
+node_modules
+package.json
+package-lock.json
+scripts
+LICENSE
