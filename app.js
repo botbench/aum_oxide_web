@@ -364,9 +364,143 @@ function convertAumToOxi(decoded) {
   return { doc, mappedCount, prefix, paramCount: parameters.length };
 }
 
+// ─── Plist deep-clone & XML serialiser ────────────────────────────────────────
+
+function deepClonePlist(val) {
+  if (val === null || val === undefined) return val;
+  if (typeof val !== 'object') return val;
+  if (val instanceof Uint8Array) return new Uint8Array(val);
+  if (Array.isArray(val)) return val.map(deepClonePlist);
+  const out = {};
+  for (const [k, v] of Object.entries(val)) out[k] = deepClonePlist(v);
+  return out;
+}
+
+function serializePlistXml(val) {
+  function x(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+  function b64(u8) {
+    let s = '';
+    for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]);
+    return btoa(s);
+  }
+  function ser(v) {
+    if (v === null || v === undefined) return '<string>$null</string>';
+    if (typeof v === 'boolean') return v ? '<true/>' : '<false/>';
+    if (typeof v === 'number') {
+      return (Number.isInteger(v) && !Object.is(v, -0))
+        ? `<integer>${v}</integer>`
+        : `<real>${v}</real>`;
+    }
+    if (typeof v === 'string') return `<string>${x(v)}</string>`;
+    if (v instanceof Uint8Array) return `<data>${b64(v)}</data>`;
+    if (Array.isArray(v)) return `<array>${v.map(ser).join('')}</array>`;
+    if (typeof v === 'object') {
+      const body = Object.entries(v).map(([k, w]) => `<key>${x(k)}</key>${ser(w)}`).join('');
+      return `<dict>${body}</dict>`;
+    }
+    return '';
+  }
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+${ser(val)}
+</plist>`;
+}
+
+// ─── Sequential CC assignment ──────────────────────────────────────────────────
+
+function assignSequentialCCs(rawPlist) {
+  const modified = deepClonePlist(rawPlist);
+  const objects  = modified['$objects'];
+
+  // Resolve a potential UID ref to its actual value
+  function res(v) {
+    if (v && typeof v === 'object' && 'CF$UID' in v) return objects[v['CF$UID']];
+    return v;
+  }
+
+  // Append a value to $objects and return a UID ref to it
+  function addObj(val) {
+    const idx = objects.length;
+    objects.push(val);
+    return { 'CF$UID': idx };
+  }
+
+  // Find first occurrence of val in $objects (for reuse), or add it
+  function findOrAddObj(val) {
+    for (let i = 0; i < objects.length; i++) {
+      if (objects[i] === val) return { 'CF$UID': i };
+    }
+    return addObj(val);
+  }
+
+  // Get a named field from either NSDictionary (NS.keys/NS.objects) or keyed object
+  function getField(obj, name) {
+    if ('NS.keys' in obj) {
+      const idx = obj['NS.keys'].findIndex(k => res(k) === name);
+      return idx >= 0 ? obj['NS.objects'][idx] : undefined;
+    }
+    return obj[name];
+  }
+
+  // Set a named field, updating the UID ref in place (or appending key if absent)
+  function setField(obj, name, uidRef) {
+    if ('NS.keys' in obj) {
+      const idx = obj['NS.keys'].findIndex(k => res(k) === name);
+      if (idx >= 0) {
+        obj['NS.objects'][idx] = uidRef;
+      } else {
+        obj['NS.keys'].push(addObj(name));
+        obj['NS.objects'].push(uidRef);
+      }
+    } else {
+      obj[name] = uidRef;
+    }
+  }
+
+  // Navigate to root NSDictionary
+  const rootRef  = modified['$top']['root'];
+  const rootUid  = rootRef && 'CF$UID' in rootRef ? rootRef['CF$UID'] : rootRef;
+  const rootDict = objects[rootUid];
+  if (!rootDict || !('NS.keys' in rootDict)) return { modified, ccCount: 0 };
+
+  // Gather non-skipped parameter entries and sort alphabetically (mirrors OXI order)
+  const paramEntries = [];
+  const nsKeys = rootDict['NS.keys'];
+  const nsObjs = rootDict['NS.objects'];
+
+  for (let i = 0; i < nsKeys.length; i++) {
+    const keyStr  = res(nsKeys[i]);
+    if (typeof keyStr !== 'string' || shouldSkip(keyStr)) continue;
+    const paramObj = res(nsObjs[i]);
+    if (!paramObj || typeof paramObj !== 'object' || Array.isArray(paramObj)) continue;
+    paramEntries.push({ keyStr, paramObj });
+  }
+  paramEntries.sort((a, b) => a.keyStr < b.keyStr ? -1 : a.keyStr > b.keyStr ? 1 : 0);
+
+  const falseRef = findOrAddObj(false);
+  let cc = 1;
+
+  for (const { paramObj } of paramEntries) {
+    const specRef = getField(paramObj, 'specState');
+    if (specRef === undefined) { cc++; continue; }
+    const specObj = res(specRef);
+    if (!specObj || typeof specObj !== 'object' || Array.isArray(specObj)) { cc++; continue; }
+
+    setField(specObj, 'data1',   addObj(cc));
+    setField(specObj, 'enabled', falseRef);
+    cc++;
+  }
+
+  return { modified, ccCount: cc - 1 };
+}
+
 // ─── File I/O ──────────────────────────────────────────────────────────────────
 
 async function processFile(file) {
+  const autoCC = document.getElementById('auto-cc').checked;
   showLoading();
   try {
     const buffer = await file.arrayBuffer();
@@ -396,21 +530,33 @@ async function processFile(file) {
       throw new Error('No parameters found. The file may not be an AUM MIDI controller map.');
     }
 
-    const filename = result.doc.id + '.oxiindef';
-    const content  = JSON.stringify(result.doc);
-    showResult({ filename, content, result });
+    const oxiFilename = result.doc.id + '.oxiindef';
+    const oxiContent  = JSON.stringify(result.doc);
+
+    let precookedFilename = null;
+    let precookedContent  = null;
+
+    if (autoCC) {
+      const { modified, ccCount } = assignSequentialCCs(plist);
+      const baseName       = file.name.replace(/\.[^.]+$/, '');
+      precookedFilename    = baseName + '_precooked.aum_midimap';
+      precookedContent     = serializePlistXml(modified);
+    }
+
+    showResult({ oxiFilename, oxiContent, precookedFilename, precookedContent, result });
 
   } catch (err) {
     showError(err.message || 'An unknown error occurred.');
   }
 }
 
-async function saveFile(content, filename) {
-  const blob = new Blob([content], { type: 'application/json' });
+async function saveFile(content, filename, mimeType) {
+  const type = mimeType || 'application/json';
+  const blob = new Blob([content], { type });
 
   // Web Share API (works great on iOS — lets user save to Files, AirDrop, etc.)
   if (navigator.canShare) {
-    const f = new File([blob], filename, { type: 'application/json' });
+    const f = new File([blob], filename, { type });
     if (navigator.canShare({ files: [f] })) {
       try {
         await navigator.share({ files: [f], title: filename });
@@ -446,7 +592,12 @@ function showLoading() {
   resultZone.innerHTML = '';
 }
 
-function showResult({ filename, content, result }) {
+const DL_ICON = `<svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+  <path d="M9 2v9m0 0-3-3m3 3 3-3M3 13h12" stroke="currentColor" stroke-width="1.8"
+        stroke-linecap="round" stroke-linejoin="round"/>
+</svg>`;
+
+function showResult({ oxiFilename, oxiContent, precookedFilename, precookedContent, result }) {
   dropContent.hidden = false;
   dropLoading.hidden = true;
 
@@ -454,6 +605,16 @@ function showResult({ filename, content, result }) {
 
   const prefixHtml = prefix
     ? `<div class="detail-row"><span>Namespace prefix</span><strong><code>${prefix}</code> stripped</strong></div>`
+    : '';
+
+  const precookedRow = precookedFilename
+    ? `<div class="detail-row"><span>Precooked AUM</span><strong><code>${escHtml(precookedFilename)}</code></strong></div>`
+    : '';
+
+  const precookedBtn = precookedFilename
+    ? `<button class="btn btn-success" id="dl-precooked">
+         ${DL_ICON}Save ${escHtml(precookedFilename)}
+       </button>`
     : '';
 
   resultZone.hidden = false;
@@ -472,19 +633,22 @@ function showResult({ filename, content, result }) {
         <div class="detail-row"><span>Parameters</span><strong>${paramCount}</strong></div>
         <div class="detail-row"><span>Mapped CCs</span><strong>${mappedCount}</strong></div>
         ${prefixHtml}
-        <div class="detail-row"><span>Output file</span><strong><code>${escHtml(filename)}</code></strong></div>
+        ${precookedRow}
+        <div class="detail-row"><span>OXI file</span><strong><code>${escHtml(oxiFilename)}</code></strong></div>
       </div>
-      <button class="btn btn-success" id="dl-btn">
-        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-          <path d="M9 2v9m0 0-3-3m3 3 3-3M3 13h12" stroke="currentColor" stroke-width="1.8"
-                stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-        Save ${escHtml(filename)}
+      ${precookedBtn}
+      <button class="btn btn-success" id="dl-oxi">
+        ${DL_ICON}Save ${escHtml(oxiFilename)}
       </button>
       <button class="btn btn-ghost" id="reset-btn">Convert another file</button>
     </div>`;
 
-  document.getElementById('dl-btn').addEventListener('click', () => saveFile(content, filename));
+  if (precookedFilename) {
+    document.getElementById('dl-precooked').addEventListener('click',
+      () => saveFile(precookedContent, precookedFilename, 'application/xml'));
+  }
+  document.getElementById('dl-oxi').addEventListener('click',
+    () => saveFile(oxiContent, oxiFilename));
   document.getElementById('reset-btn').addEventListener('click', reset);
   resultZone.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }

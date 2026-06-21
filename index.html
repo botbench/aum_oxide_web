@@ -479,6 +479,64 @@
 
     .site-footer a:hover { color: var(--accent-light); }
 
+    /* ── Auto-CC checkbox ────────────────────────────────────────────────── */
+
+    .auto-cc-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 20px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .auto-cc-check {
+      appearance: none;
+      -webkit-appearance: none;
+      width: 18px;
+      height: 18px;
+      min-width: 18px;
+      border: 1.5px solid var(--border);
+      border-radius: 5px;
+      background: var(--surface);
+      cursor: pointer;
+      position: relative;
+      transition: border-color 0.15s, background 0.15s;
+    }
+
+    .auto-cc-check:checked {
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .auto-cc-check:checked::after {
+      content: '';
+      position: absolute;
+      left: 4px;
+      top: 1px;
+      width: 5px;
+      height: 9px;
+      border: 2px solid #fff;
+      border-top: none;
+      border-left: none;
+      transform: rotate(40deg);
+    }
+
+    .auto-cc-label {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    .auto-cc-hint {
+      font-size: 0.75rem;
+      color: var(--text-sub);
+      margin-top: 6px;
+      font-family: var(--mono);
+    }
+
+    html[data-theme="light"] .auto-cc-label { color: var(--text-muted); }
+    html[data-theme="light"] .auto-cc-hint  { color: var(--text-sub);   }
+
     html[data-theme="light"] .site-title h1 {
       background: linear-gradient(135deg, #7c3aed 0%, #6d28d9 60%, #4c1d95 100%);
       -webkit-background-clip: text;
@@ -597,6 +655,12 @@
           </label>
           <input type="file" id="file-input" accept=".aum_midimap,.plist" class="sr-only">
           <p class="drop-hint">Accepts XML and binary plist formats</p>
+
+          <label class="auto-cc-row" for="auto-cc">
+            <input type="checkbox" id="auto-cc" class="auto-cc-check">
+            <span class="auto-cc-label">Auto-assign CC values (CC 1, 2, 3…)</span>
+          </label>
+          <p class="auto-cc-hint">Also saves a modified AUM file with sequential CCs pre-filled (not enabled)</p>
         </div>
 
         <div id="drop-loading" hidden>
