@@ -480,21 +480,37 @@ function assignSequentialCCs(rawPlist) {
   }
   paramEntries.sort((a, b) => a.keyStr < b.keyStr ? -1 : a.keyStr > b.keyStr ? 1 : 0);
 
-  const falseRef = findOrAddObj(false);
-  let cc = 1;
+  // First pass: collect CC numbers already in use (assigned regardless of enabled state)
+  const usedCCs = new Set();
+  for (const { paramObj } of paramEntries) {
+    const specRef = getField(paramObj, 'specState');
+    if (specRef === undefined) continue;
+    const specObj = res(specRef);
+    if (!specObj || typeof specObj !== 'object' || Array.isArray(specObj)) continue;
+    const data1 = res(getField(specObj, 'data1'));
+    if (typeof data1 === 'number' && data1 > 0) usedCCs.add(data1);
+  }
+
+  // Second pass: assign sequential CCs to unassigned params, skipping used CCs
+  let nextCC = 1;
+  function getNextCC() {
+    while (usedCCs.has(nextCC)) nextCC++;
+    usedCCs.add(nextCC);
+    return nextCC++;
+  }
 
   for (const { paramObj } of paramEntries) {
     const specRef = getField(paramObj, 'specState');
-    if (specRef === undefined) { cc++; continue; }
+    if (specRef === undefined) continue;
     const specObj = res(specRef);
-    if (!specObj || typeof specObj !== 'object' || Array.isArray(specObj)) { cc++; continue; }
+    if (!specObj || typeof specObj !== 'object' || Array.isArray(specObj)) continue;
+    const data1 = res(getField(specObj, 'data1'));
+    if (typeof data1 === 'number' && data1 > 0) continue;
 
-    setField(specObj, 'data1',   addObj(cc));
-    setField(specObj, 'enabled', falseRef);
-    cc++;
+    setField(specObj, 'data1', addObj(getNextCC()));
   }
 
-  return { modified, ccCount: cc - 1 };
+  return { modified, ccCount: usedCCs.size };
 }
 
 // ─── File I/O ──────────────────────────────────────────────────────────────────
