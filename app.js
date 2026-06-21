@@ -714,6 +714,12 @@ fileInput.addEventListener('change', e => {
   if (file) processFile(file);
 });
 
+document.getElementById('auto-cc').addEventListener('change', function () {
+  document.getElementById('auto-cc-hint').textContent = this.checked
+    ? 'Also saves a modified .aum_midimap with sequential CCs pre-filled'
+    : 'Auto-assign CC: not enabled';
+});
+
 // Drag-and-drop on the entire document
 let dragCounter = 0;
 
