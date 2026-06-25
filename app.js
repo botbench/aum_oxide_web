@@ -208,6 +208,60 @@ function decodeNSKeyedArchiver(plist) {
 
 // ─── AUM → OXI conversion ─────────────────────────────────────────────────────
 
+// "reserved" = MIDI spec-defined (hard avoid); "soft" = conventionally claimed.
+// CCs absent from this map are free for custom assignment.
+const CC_ANNOTATIONS = {
+  0:   ['reserved', 'Bank Select MSB'],
+  1:   ['reserved', 'Modulation Wheel'],
+  6:   ['reserved', 'Data Entry MSB'],
+  7:   ['reserved', 'Channel Volume'],
+  10:  ['reserved', 'Pan'],
+  11:  ['reserved', 'Expression Controller'],
+  32:  ['reserved', 'Bank Select LSB'],
+  38:  ['reserved', 'Data Entry LSB'],
+  64:  ['reserved', 'Sustain Pedal'],
+  65:  ['reserved', 'Portamento On/Off'],
+  66:  ['reserved', 'Sostenuto'],
+  67:  ['reserved', 'Soft Pedal'],
+  68:  ['reserved', 'Legato Footswitch'],
+  69:  ['reserved', 'Hold 2'],
+  96:  ['reserved', 'Data Increment'],
+  97:  ['reserved', 'Data Decrement'],
+  98:  ['reserved', 'NRPN LSB'],
+  99:  ['reserved', 'NRPN MSB'],
+  100: ['reserved', 'RPN LSB'],
+  101: ['reserved', 'RPN MSB'],
+  120: ['reserved', 'All Sound Off'],
+  121: ['reserved', 'Reset All Controllers'],
+  122: ['reserved', 'Local Control On/Off'],
+  123: ['reserved', 'All Notes Off'],
+  124: ['reserved', 'Omni Mode Off'],
+  125: ['reserved', 'Omni Mode On'],
+  126: ['reserved', 'Mono Mode On'],
+  127: ['reserved', 'Poly Mode On'],
+  // Soft — conventionally claimed, not spec-locked
+  70:  ['soft', 'Sound Controller 1 (Sound Variation)'],
+  71:  ['soft', 'Sound Controller 2 (Timbre)'],
+  72:  ['soft', 'Sound Controller 3 (Release Time)'],
+  73:  ['soft', 'Sound Controller 4 (Attack Time)'],
+  74:  ['soft', 'Sound Controller 5 (Brightness)'],
+  75:  ['soft', 'Sound Controller 6 (Decay Time)'],
+  76:  ['soft', 'Sound Controller 7 (Vibrato Rate)'],
+  77:  ['soft', 'Sound Controller 8 (Vibrato Depth)'],
+  78:  ['soft', 'Sound Controller 9 (Vibrato Delay)'],
+  79:  ['soft', 'Sound Controller 10'],
+  84:  ['soft', 'Portamento Control'],
+  91:  ['soft', 'Reverb Send Level'],
+  92:  ['soft', 'Tremolo Depth'],
+  93:  ['soft', 'Chorus Send Level'],
+  94:  ['soft', 'Celeste Depth'],
+  95:  ['soft', 'Phaser Depth'],
+};
+
+function classifyCc(cc) {
+  return CC_ANNOTATIONS[cc] || null;
+}
+
 const SKIP_PREFIXES = ['_AUMNode:', '_collection_'];
 const SEQ_STEP_RE   = /seqStep\d+/;
 
@@ -321,8 +375,9 @@ function convertAumToOxi(decoded) {
   const prefix     = detectPrefix(paramNames);
 
   // Build OXI parameters
-  const usedAbbrs = new Set();
-  let mappedCount = 0;
+  const usedAbbrs  = new Set();
+  const ccWarnings = [];
+  let mappedCount  = 0;
 
   const parameters = paramNames.map(rawName => {
     const mapping  = paramMap[rawName];
@@ -335,6 +390,11 @@ function convertAumToOxi(decoded) {
     const name     = prettifyName(rawName, prefix);
 
     if (enabled) mappedCount++;
+
+    if (cc > 0) {
+      const ann = classifyCc(cc);
+      if (ann) ccWarnings.push({ cc, level: ann[0], desc: ann[1], param: name });
+    }
 
     return {
       type:          'cc',
@@ -361,7 +421,7 @@ function convertAumToOxi(decoded) {
     script:       null,
   };
 
-  return { doc, mappedCount, prefix, paramCount: parameters.length };
+  return { doc, mappedCount, prefix, paramCount: parameters.length, ccWarnings };
 }
 
 // ─── Plist deep-clone & XML serialiser ────────────────────────────────────────
@@ -593,6 +653,39 @@ async function saveFile(content, filename, mimeType) {
   setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
+// ─── CC warning UI helpers ────────────────────────────────────────────────────
+
+function buildWarningsHtml(warnings) {
+  if (!warnings || !warnings.length) return '';
+
+  const reserved = warnings.filter(w => w.level === 'reserved');
+  const soft     = warnings.filter(w => w.level === 'soft');
+
+  const items = [
+    ...reserved.map(w =>
+      `<div class="cc-warn-item cc-warn-reserved">
+        <span class="cc-warn-badge">&#9888; CC ${w.cc}</span>
+        <span class="cc-warn-body"><strong>${escHtml(w.param)}</strong> &mdash; ${escHtml(w.desc)}</span>
+       </div>`),
+    ...soft.map(w =>
+      `<div class="cc-warn-item cc-warn-soft">
+        <span class="cc-warn-badge">&#9432; CC ${w.cc}</span>
+        <span class="cc-warn-body"><strong>${escHtml(w.param)}</strong> &mdash; ${escHtml(w.desc)}</span>
+       </div>`),
+  ].join('');
+
+  const parts = [];
+  if (reserved.length) parts.push(`${reserved.length} reserved`);
+  if (soft.length)     parts.push(`${soft.length} conventional`);
+
+  return `<div class="cc-warnings">
+    <div class="cc-warnings-header">
+      <span>CC Mapping Warnings</span><span class="cc-warnings-count">${escHtml(parts.join(', '))}</span>
+    </div>
+    ${items}
+  </div>`;
+}
+
 // ─── UI ────────────────────────────────────────────────────────────────────────
 
 const dropZone   = document.getElementById('drop-zone');
@@ -617,7 +710,8 @@ function showResult({ oxiFilename, oxiContent, precookedFilename, precookedConte
   dropContent.hidden = false;
   dropLoading.hidden = true;
 
-  const { doc, mappedCount, paramCount, prefix } = result;
+  const { doc, mappedCount, paramCount, prefix, ccWarnings } = result;
+  const warningsHtml = buildWarningsHtml(ccWarnings);
 
   const prefixHtml = prefix
     ? `<div class="detail-row"><span>Namespace prefix</span><strong><code>${prefix}</code> stripped</strong></div>`
@@ -652,6 +746,7 @@ function showResult({ oxiFilename, oxiContent, precookedFilename, precookedConte
         ${precookedRow}
         <div class="detail-row"><span>OXI file</span><strong><code>${escHtml(oxiFilename)}</code></strong></div>
       </div>
+      ${warningsHtml}
       ${precookedBtn}
       <button class="btn btn-success" id="dl-oxi">
         ${DL_ICON}Save ${escHtml(oxiFilename)}

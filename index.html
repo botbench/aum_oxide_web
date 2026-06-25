@@ -584,6 +584,78 @@
       .drop-card { min-height: 200px; }
       .site-title h1 { font-size: 1.3rem; }
     }
+
+    /* ── CC mapping warnings ─────────────────────────────────────────────── */
+
+    .cc-warnings {
+      border: 1px solid var(--border-sub);
+      border-radius: var(--radius);
+      overflow: hidden;
+      margin-top: 16px;
+    }
+
+    .cc-warnings-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 14px;
+      font-size: 0.73rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      background: var(--surface);
+      border-bottom: 1px solid var(--border-sub);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .cc-warnings-count {
+      font-weight: 400;
+      color: var(--text-sub);
+      text-transform: none;
+      letter-spacing: 0;
+    }
+
+    .cc-warn-item {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      padding: 8px 14px;
+      font-size: 0.82rem;
+      line-height: 1.5;
+    }
+
+    .cc-warn-item + .cc-warn-item {
+      border-top: 1px solid var(--border-sub);
+    }
+
+    .cc-warn-badge {
+      font-family: var(--mono);
+      font-size: 0.76em;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 4px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .cc-warn-body { color: var(--text-muted); }
+    .cc-warn-body strong { font-weight: 600; }
+
+    .cc-warn-reserved                   { background: rgba(251, 146, 60, 0.06); }
+    .cc-warn-reserved .cc-warn-badge    { background: rgba(251, 146, 60, 0.15); color: #fb923c; border: 1px solid rgba(251, 146, 60, 0.3); }
+    .cc-warn-reserved .cc-warn-body strong { color: #fdba74; }
+
+    .cc-warn-soft                       { background: rgba(99, 179, 237, 0.05); }
+    .cc-warn-soft .cc-warn-badge        { background: rgba(99, 179, 237, 0.12); color: #63b3ed; border: 1px solid rgba(99, 179, 237, 0.25); }
+    .cc-warn-soft .cc-warn-body strong  { color: #90cdf4; }
+
+    html[data-theme="light"] .cc-warn-reserved                      { background: rgba(234, 88, 12, 0.05); }
+    html[data-theme="light"] .cc-warn-reserved .cc-warn-badge       { background: rgba(234, 88, 12, 0.09); color: #c2410c; border-color: rgba(234, 88, 12, 0.22); }
+    html[data-theme="light"] .cc-warn-reserved .cc-warn-body strong { color: #9a3412; }
+
+    html[data-theme="light"] .cc-warn-soft                          { background: rgba(37, 99, 235, 0.04); }
+    html[data-theme="light"] .cc-warn-soft .cc-warn-badge           { background: rgba(37, 99, 235, 0.08); color: #1d4ed8; border-color: rgba(37, 99, 235, 0.18); }
+    html[data-theme="light"] .cc-warn-soft .cc-warn-body strong     { color: #1e40af; }
   </style>
 </head>
 <body>
