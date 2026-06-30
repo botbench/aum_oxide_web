@@ -354,7 +354,7 @@ function toInstrumentId(name) {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
 }
 
-function convertAumToOxi(decoded) {
+function convertAumToOxi(decoded, enableAll = false) {
   // Extract instrument name from metadata
   let instrumentName = 'Unknown Synth';
   if (typeof decoded['_collection_map_name'] === 'string' && decoded['_collection_map_name']) {
@@ -382,7 +382,7 @@ function convertAumToOxi(decoded) {
   const parameters = paramNames.map(rawName => {
     const mapping  = paramMap[rawName];
     const spec     = (mapping.specState && typeof mapping.specState === 'object') ? mapping.specState : {};
-    const enabled  = spec.enabled === true;
+    const enabled  = enableAll || spec.enabled === true;
     const cc       = enabled ? (typeof spec.data1 === 'number' ? spec.data1 : 0) : 0;
     const aum_ch   = typeof mapping.channel === 'number' ? mapping.channel : 255;
     const minMidi  = Math.round((typeof mapping.min === 'number' ? mapping.min : 0.0) * 127);
@@ -576,7 +576,8 @@ function assignSequentialCCs(rawPlist) {
 // ─── File I/O ──────────────────────────────────────────────────────────────────
 
 async function processFile(file) {
-  const autoCC = document.getElementById('auto-cc').checked;
+  const autoCC    = document.getElementById('auto-cc').checked;
+  const enableAll = document.getElementById('enable-all').checked;
   showLoading();
   try {
     const buffer = await file.arrayBuffer();
@@ -600,7 +601,7 @@ async function processFile(file) {
     }
 
     const decoded = decodeNSKeyedArchiver(plist);
-    const result  = convertAumToOxi(decoded);
+    const result  = convertAumToOxi(decoded, enableAll);
 
     if (result.paramCount === 0) {
       throw new Error('No parameters found. The file may not be an AUM MIDI controller map.');
@@ -813,6 +814,24 @@ document.getElementById('auto-cc').addEventListener('change', function () {
   document.getElementById('auto-cc-hint').textContent = this.checked
     ? 'Also saves a modified .aum_midimap with sequential CCs pre-filled'
     : 'Auto-assign CC: not enabled';
+
+  const enableAllEl    = document.getElementById('enable-all');
+  const enableAllLabel = document.getElementById('enable-all-label');
+  if (!this.checked) {
+    enableAllEl.checked  = false;
+    enableAllEl.disabled = true;
+    enableAllLabel.style.opacity = '';
+    document.getElementById('enable-all-hint').textContent = 'Requires auto-assign CC';
+  } else {
+    enableAllEl.disabled = false;
+    enableAllLabel.style.opacity = '';
+  }
+});
+
+document.getElementById('enable-all').addEventListener('change', function () {
+  document.getElementById('enable-all-hint').textContent = this.checked
+    ? 'All parameters included regardless of AUM enabled state'
+    : 'Only enabled AUM mappings will be included';
 });
 
 // Drag-and-drop on the entire document

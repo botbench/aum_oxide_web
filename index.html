@@ -537,6 +537,15 @@
     html[data-theme="light"] .auto-cc-label { color: var(--text-muted); }
     html[data-theme="light"] .auto-cc-hint  { color: var(--text-sub);   }
 
+    .auto-cc-row:has(input:disabled) {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .auto-cc-row:has(input:disabled) .auto-cc-check {
+      cursor: not-allowed;
+    }
+
     html[data-theme="light"] .site-title h1 {
       background: linear-gradient(135deg, #7c3aed 0%, #6d28d9 60%, #4c1d95 100%);
       -webkit-background-clip: text;
@@ -733,6 +742,12 @@
             <span class="auto-cc-label">Auto-assign CC values (CC 1, 2, 3…)</span>
           </label>
           <p class="auto-cc-hint" id="auto-cc-hint">Auto-assign CC: not enabled</p>
+
+          <label class="auto-cc-row" for="enable-all" id="enable-all-label">
+            <input type="checkbox" id="enable-all" class="auto-cc-check" disabled>
+            <span class="auto-cc-label">Enable all parameters (include unmapped)</span>
+          </label>
+          <p class="auto-cc-hint" id="enable-all-hint">Requires auto-assign CC</p>
         </div>
 
         <div id="drop-loading" hidden>
